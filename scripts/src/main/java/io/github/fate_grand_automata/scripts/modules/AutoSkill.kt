@@ -58,4 +58,14 @@ class AutoSkill @Inject constructor(
 
         return npUsage
     }
+
+    /**
+     * The current wave's scripted turns have ended. Future waves must not block
+     * fallback spam while this wave is still alive; their commands resume normally.
+     */
+    fun isScriptComplete(stage: Int, turn: Int): Boolean {
+        val stages = activeSkillCommand.stages
+
+        return stages.getOrNull(stage)?.drop(turn)?.all { it.isEmpty() } ?: true
+    }
 }

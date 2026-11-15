@@ -1,5 +1,7 @@
 package io.github.fate_grand_automata.ui.launcher
 
+import io.github.fate_grand_automata.scripts.models.SkillLevelConfig
+
 sealed class ScriptLauncherResponse {
     data object Cancel : ScriptLauncherResponse()
     data class FP(val limit: Int?) : ScriptLauncherResponse()
@@ -16,7 +18,12 @@ sealed class ScriptLauncherResponse {
     data object SupportImageMaker : ScriptLauncherResponse()
     data object Battle : ScriptLauncherResponse()
 
-    data object ServantEnhancement : ScriptLauncherResponse()
+    data class ServantEnhancement(
+        val ascensionLimit: Int?,
+        val performGrail: Boolean
+    ) : ScriptLauncherResponse()
+
+    data class SkillEnhancement(val skills: List<SkillLevelConfig>) : ScriptLauncherResponse()
 }
 
 class ScriptLauncherResponseBuilder(

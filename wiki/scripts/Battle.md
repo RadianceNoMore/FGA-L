@@ -369,6 +369,8 @@ After selecting the material and pressing `OK`, you'll see a summary of the firs
 
 ## Spam
 
+For special quests showing **Confirmation of Auto Setup**, choose the behavior in the profile's **Spam → Auto Setup popup: force spam** setting. Off (the default) stops at the popup. On presses Confirm, starts the quest, and automatically uses all servant skills and NPs from turn 1 instead of the profile's scripted commands. This override lasts through all waves of that battle and resets for the next quest. Individual spam modes and wave selections are ignored during the override; configured skill targets still apply.
+
 How the spam option works
 
 [https://github.com/Fate-Grand-Automata/FGA/issues/510](https://github.com/Fate-Grand-Automata/FGA/issues/510 "https://github.com/Fate-Grand-Automata/FGA/issues/510")

@@ -16,6 +16,7 @@ interface ScriptEntryPoint {
     fun ceBomb(): AutoCEBomb
 
     fun servantLevel(): AutoServantLevel
+    fun skillLevel(): AutoSkillLevel
 
     fun autoDetect(): AutoDetect
 

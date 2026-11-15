@@ -53,7 +53,8 @@ class RealSupportScreen @Inject constructor(
         images[Images.SupportRefresh] in locations.support.refreshRegion
 
     override fun isAnyDialogOpen() =
-        images[Images.SupportExtra] !in locations.support.extraRegion
+        !findImage(locations.support.extraRegion, Images.SupportExtra) &&
+            !findImage(locations.support.extraRegion, Images.SupportExtraGrid)
 
     override fun noSupportsPresent() = findImage(locations.support.notFoundRegion, Images.SupportNotFound)
 

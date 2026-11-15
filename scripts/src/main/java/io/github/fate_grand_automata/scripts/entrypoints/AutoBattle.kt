@@ -42,6 +42,13 @@ fun IFgoAutomataApi.isInventoryFull() =
     (prefs.gameServer is GameServer.En || prefs.gameServer is GameServer.Jp || prefs.gameServer is GameServer.Kr)
             && images[Images.InventoryFull] in locations.inventoryFullRegion
 
+/** Quest restriction badge; the informational party popup is handled separately. */
+internal fun IFgoAutomataApi.isInFormationRestriction() =
+    findImage(locations.formationRestrictionRegion, Images.FormationRestriction)
+
+internal fun IFgoAutomataApi.isInFormationRestrictionDialog() =
+    findImage(locations.formationRestrictionDialogRegion, Images.FormationRestrictionDialog)
+
 /**
  * Script for starting quests, selecting the support and doing battles.
  */
@@ -79,6 +86,7 @@ class AutoBattle @Inject constructor(
         data object StopAfterThisRun : ExitReason()
         data object OutOfCommandSpells: ExitReason()
         data object FormationRestriction : ExitReason()
+        data object AutoSetupRequired : ExitReason()
     }
 
     internal class BattleExitException(val reason: ExitReason) : Exception(reason.cause)
@@ -185,6 +193,9 @@ class AutoBattle @Inject constructor(
         // if the validator function evaluates to true, the associated action function is called
         val screens: Map<() -> Boolean, () -> Unit> = mapOf(
             { connectionRetry.needsToRetry() } to { connectionRetry.retry() },
+            { isInAutoSetupConfirmation() } to { handleAutoSetupConfirmation() },
+            { isInFormationRestrictionDialog() } to { locations.formationRestrictionDialogCloseClick.click() },
+            { isInPartyConfirmation() } to { startCurrentParty() },
             { battle.isIdle() } to {
                 storySkipPossible = false
                 isInBattle = true
@@ -227,12 +238,6 @@ class AutoBattle @Inject constructor(
             0.5.seconds.wait()
         }
     }
-
-    /**
-     * Checks if the formation restriction badge ("編成条件あり") is present on the quest.
-     */
-    private fun isInFormationRestriction() =
-        images[Images.FormationRestriction] in locations.formationRestrictionRegion
 
     /**
      *  Checks if in menu.png is on the screen, indicating that a quest can be chosen.
@@ -449,7 +454,9 @@ class AutoBattle @Inject constructor(
      * Checks if FGO is on the quest reward screen for Mana Prisms, SQ, ...
      */
     private fun isInQuestRewardScreen() =
-        images[Images.QuestReward] in locations.resultQuestRewardRegion
+        images[Images.QuestReward] in locations.resultQuestRewardRegion ||
+            (prefs.gameServer is GameServer.Jp &&
+                images[Images.QuestPhaseClear] in locations.resultQuestPhaseClearRegion)
 
     /**
      * Handles the quest rewards screen.
@@ -628,7 +635,20 @@ class AutoBattle @Inject constructor(
      * 4. Teapots are configured and Auto Item Use popup is handled
      */
     private fun startQuest() {
+        if (isInAutoSetupConfirmation()) {
+            handleAutoSetupConfirmation()
+            return
+        }
         partySelection.selectParty()
+
+        startCurrentParty()
+    }
+
+    internal fun isInPartyConfirmation() =
+        prefs.gameServer is GameServer.Jp &&
+            images[Images.PartyStartBattle] in locations.partyStartBattleRegion
+
+    internal fun startCurrentParty() {
 
         handlePartyTeapots()
 
@@ -658,6 +678,19 @@ class AutoBattle @Inject constructor(
         )
     }
 
+    internal fun isInAutoSetupConfirmation() =
+        findImage(locations.autoSetupConfirmationRegion, Images.AutoSetupConfirmation)
+
+    internal fun handleAutoSetupConfirmation() {
+        if (!prefs.selectedBattleConfig.forceSpamOnAutoSetup) {
+            throw BattleExitException(ExitReason.AutoSetupRequired)
+        }
+        state.forceSpam = true
+        locations.autoSetupConfirmClick.click()
+        1.seconds.wait()
+        locations.menuStartQuestClick.click()
+    }
+
     private fun afterSelectingQuest() {
         // delay so refill with copper is not disturbed
         2.5.seconds.wait()
@@ -667,8 +700,12 @@ class AutoBattle @Inject constructor(
         var confirmPodUsage = false
         var startConfirm = false
         var formationRestriction = false
+        var formationRestrictionDialog = false
+        var autoSetup = false
 
         useSameSnapIn {
+            autoSetup = isInAutoSetupConfirmation()
+            formationRestrictionDialog = isInFormationRestrictionDialog()
             formationRestriction = isInFormationRestriction()
             closeScreen = isInOrdealCallOutOfPodsScreen()
             inventoryFull = isInventoryFull()
@@ -677,6 +714,14 @@ class AutoBattle @Inject constructor(
         }
 
         when {
+            autoSetup -> {
+                handleAutoSetupConfirmation()
+                return
+            }
+            formationRestrictionDialog -> {
+                locations.formationRestrictionDialogCloseClick.click()
+                return
+            }
             formationRestriction -> throw BattleExitException(ExitReason.FormationRestriction)
             closeScreen -> throw BattleExitException(ExitReason.LimitRuns(state.runs))
             inventoryFull -> throw BattleExitException(ExitReason.InventoryFull)

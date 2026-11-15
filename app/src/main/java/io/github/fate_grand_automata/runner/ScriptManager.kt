@@ -21,6 +21,7 @@ import io.github.fate_grand_automata.scripts.entrypoints.AutoFriendGacha
 import io.github.fate_grand_automata.scripts.entrypoints.AutoGiftBox
 import io.github.fate_grand_automata.scripts.entrypoints.AutoLottery
 import io.github.fate_grand_automata.scripts.entrypoints.AutoServantLevel
+import io.github.fate_grand_automata.scripts.entrypoints.AutoSkillLevel
 import io.github.fate_grand_automata.scripts.entrypoints.SupportImageMaker
 import io.github.fate_grand_automata.scripts.enums.GameServers
 import io.github.fate_grand_automata.scripts.enums.ScriptModeEnum
@@ -243,8 +244,18 @@ class ScriptManager @Inject constructor(
 
                     AutoServantLevel.ExitReason.UnableToPerformAscension ->
                         context.getString(R.string.servant_enhancement_perform_ascension_failed)
+                    AutoServantLevel.ExitReason.UnableToPerformPalingenesis ->
+                        context.getString(R.string.servant_enhancement_perform_grail_failed)
+                    AutoServantLevel.ExitReason.ReturnToLevelFailed ->
+                        context.getString(R.string.servant_enhancement_return_to_level_failed)
+                    is AutoServantLevel.ExitReason.AscensionLimitReached ->
+                        context.getString(R.string.servant_enhancement_ascension_limit_reached, reason.count)
                 }
                 messageBox.show(scriptExitedString, msg)
+            }
+
+            is AutoSkillLevel.ExitException -> {
+                messageBox.show(scriptExitedString, formatSkillLevelExit(context, e))
             }
 
             is ScriptAbortException -> {
@@ -290,6 +301,7 @@ class ScriptManager @Inject constructor(
             ScriptModeEnum.SupportImageMaker -> entryPoint.supportImageMaker()
             ScriptModeEnum.CEBomb -> entryPoint.ceBomb()
             ScriptModeEnum.ServantLevel -> entryPoint.servantLevel()
+            ScriptModeEnum.SkillLevel -> entryPoint.skillLevel()
         }
 
     enum class PauseAction {
@@ -425,7 +437,17 @@ class ScriptManager @Inject constructor(
                 delay(500.milliseconds)
                 runEntryPoint(
                     screenshotService = screenshotService,
-                    entryPointProvider = { getEntryPoint(hiltEntryPoint) }
+                    entryPointProvider = {
+                        getEntryPoint(hiltEntryPoint).also { entryPoint ->
+                            if (entryPoint is AutoServantLevel && resp is ScriptLauncherResponse.ServantEnhancement) {
+                                entryPoint.ascensionLimit = resp.ascensionLimit
+                                entryPoint.shouldPerformGrail = resp.performGrail
+                            }
+                            if (entryPoint is AutoSkillLevel && resp is ScriptLauncherResponse.SkillEnhancement) {
+                                entryPoint.skillConfigs = resp.skills
+                            }
+                        }
+                    }
                 )
             } else {
                 // onScriptExit never runs on this path

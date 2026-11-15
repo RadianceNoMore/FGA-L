@@ -3,6 +3,7 @@ package io.github.fate_grand_automata.scripts.entrypoints
 import io.github.fate_grand_automata.scripts.IFgoAutomataApi
 import io.github.fate_grand_automata.scripts.Images
 import io.github.fate_grand_automata.scripts.enums.GameServer
+import io.github.fate_grand_automata.scripts.enums.GameServers
 import io.github.fate_grand_automata.scripts.modules.ConnectionRetry
 import io.github.lib_automata.EntryPoint
 import io.github.lib_automata.ExitManager
@@ -78,6 +79,10 @@ class AutoServantLevel @Inject constructor(
          * The script exited because it was redirected to the grail menu.
          */
         data object RedirectGrail : ExitReason()
+
+        data class AscensionLimitReached(val count: Int) : ExitReason()
+        data object UnableToPerformPalingenesis : ExitReason()
+        data object ReturnToLevelFailed : ExitReason()
     }
 
     class ServantUpgradeException(val reason: ExitReason) : Exception()
@@ -98,8 +103,20 @@ class AutoServantLevel @Inject constructor(
         }
     }
 
-    // This limits the close dialog that appears on 3rd ascension.
-    private var isInAscension = false
+    /** Set by the launcher for this run; null keeps leveling without an upgrade limit. */
+    var ascensionLimit: Int? = null
+        set(value) {
+            require(value == null || value > 0)
+            field = value
+        }
+
+    var shouldPerformGrail = false
+
+    private enum class Upgrade { Ascension, Palingenesis }
+    private var upgrade: Upgrade? = null
+    private var upgradeConfirmed = false
+    private var returningToLevel = false
+    private var completedAscensions = 0
 
     /**
      * On the servers with the reworked enhancement screen, the ember selection dialog can auto
@@ -132,7 +149,8 @@ class AutoServantLevel @Inject constructor(
 
         val screens: Map<() -> Boolean, () -> Unit> = mapOf(
             { connectionRetry.needsToRetry() } to { connectionRetry.retry() },
-            { isMaxLevel() } to { checkMaxLevelRedirectOrExit() },
+            { returningToLevel } to { handleReturnToEnhancementMenu() },
+            { upgrade == null && isMaxLevel() } to { checkMaxLevelRedirectOrExit() },
             { isAutoSelectMinimumEmberForLowQP(prefs.gameServer) } to { performMinimumEmberForLowQPEnhancement() },
             { isEmberSelectionDialogVisible() } to { performEnhancement() },
             { isTemporaryServant() } to { locations.tempServantEnhancementLocation.click() },
@@ -140,9 +158,9 @@ class AutoServantLevel @Inject constructor(
                 handlePromptDialog()
             },
             { isFinalConfirmDialogVisible(prefs.gameServer) } to { confirmEnhancement() },
+            { isInAscensionMenu() || (shouldPerformGrail && isInGrailMenu()) } to { handlePerformedUpgrade() },
             { isAutoSelectVisible() } to { performAutoSelect() },
             { isAutoSelectOff() } to { throw ServantUpgradeException(ExitReason.MaxLevelAchieved) },
-            { isInAscensionMenu() } to { handlePerformedAscension() },
         )
 
         while (true) {
@@ -197,6 +215,7 @@ class AutoServantLevel @Inject constructor(
                 if (!prefs.servant.shouldPerformAscension) {
                     throw ServantUpgradeException(ExitReason.RedirectAscension)
                 }
+                upgrade = Upgrade.Ascension
             }
 
             grailRedirect -> {
@@ -207,7 +226,10 @@ class AutoServantLevel @Inject constructor(
                         break
                     }
                 }
-                throw ServantUpgradeException(ExitReason.RedirectGrail)
+                if (!shouldPerformGrail) {
+                    throw ServantUpgradeException(ExitReason.RedirectGrail)
+                }
+                upgrade = Upgrade.Palingenesis
             }
 
             else -> {
@@ -217,19 +239,26 @@ class AutoServantLevel @Inject constructor(
     }
 
     /**
-     * This function will handle the ascension.
-     * if isReturnToLevel() is true, it try to return to the enhancement menu.
-     * otherwise it will perform the ascension.
+     * Perform an Ascension or Palingenesis, then return to leveling after it finishes.
      *
      * @see isReturnToLevel
      */
-    private fun handlePerformedAscension() {
+    private fun handlePerformedUpgrade() {
         if (isReturnToLevel()) {
-            isInAscension = false
+            returningToLevel = true
             handleReturnToEnhancementMenu()
             return
         }
-        isInAscension = true
+        if (upgrade == null) {
+            upgrade = if (isInGrailMenu()) Upgrade.Palingenesis else Upgrade.Ascension
+        }
+
+        // A confirmed upgrade is still animating. Never submit another one while waiting
+        // for its return-to-level button to become available.
+        if (upgradeConfirmed) {
+            locations.enhancementSkipRapidClick.click(5)
+            return
+        }
 
         var confirmationVisible = false
         val retry = 5
@@ -250,14 +279,19 @@ class AutoServantLevel @Inject constructor(
         }
 
         if (!confirmationVisible) {
-            throw ServantUpgradeException(ExitReason.UnableToPerformAscension)
+            val reason = if (upgrade == Upgrade.Palingenesis)
+                ExitReason.UnableToPerformPalingenesis else ExitReason.UnableToPerformAscension
+            throw ServantUpgradeException(reason)
         }
     }
 
     /**
      * This function will check if the script is in the ascension menu.
      */
-    private fun isInAscensionMenu() = images[Images.ServantAscensionBanner] in
+    private fun isInAscensionMenu() = imagePatterns(Images.ServantAscensionBanner) in
+            locations.enhancementBannerRegion
+
+    private fun isInGrailMenu() = imagePatterns(Images.ServantGrailBanner) in
             locations.enhancementBannerRegion
 
     /**
@@ -267,9 +301,23 @@ class AutoServantLevel @Inject constructor(
      * @see waitUntilServantMenuVisible
      */
     private fun handleReturnToEnhancementMenu() {
-        locations.servant.returnToServantMenuFromAscensionLocation.click()
-        0.5.seconds.wait()
-        waitUntilServantMenuVisible()
+        repeat(5) {
+            locations.servant.returnToServantMenuFromAscensionLocation.click()
+            0.5.seconds.wait()
+            if (waitUntilServantMenuVisible()) {
+                if (upgradeConfirmed) ++completedAscensions
+                upgrade = null
+                upgradeConfirmed = false
+                returningToLevel = false
+                isRefundWindowClicked = false
+                if (ascensionLimit?.let { completedAscensions >= it } == true) {
+                    throw ServantUpgradeException(ExitReason.AscensionLimitReached(completedAscensions))
+                }
+                return
+            }
+            if (connectionRetry.needsToRetry()) connectionRetry.retry()
+        }
+        throw ServantUpgradeException(ExitReason.ReturnToLevelFailed)
     }
 
     /**
@@ -301,14 +349,14 @@ class AutoServantLevel @Inject constructor(
     private fun tryEnableAutoFill() {
         if (!hasAutoFillEnhancement) return
 
-        stateAutoFill = images[Images.StateON] in locations.servant.autoFillStateRegion
+        stateAutoFill = imagePatterns(Images.StateON) in locations.servant.autoFillStateRegion
 
         run retry@{
             repeat(2) {
                 if (stateAutoFill) return@retry
                 locations.servant.autoFillStateRegion.click()
                 0.5.seconds.wait()
-                stateAutoFill = images[Images.StateON] in locations.servant.autoFillStateRegion
+                stateAutoFill = imagePatterns(Images.StateON) in locations.servant.autoFillStateRegion
             }
         }
     }
@@ -341,6 +389,7 @@ class AutoServantLevel @Inject constructor(
      */
     private fun confirmEnhancement() {
         locations.servant.finalConfirmRegion.click()
+        if (upgrade != null) upgradeConfirmed = true
         1.0.seconds.wait()
 
     }
@@ -359,41 +408,42 @@ class AutoServantLevel @Inject constructor(
     /**
      * This function will check if the servant is empty.
      */
-    private fun isServantEmpty() = images[Images.EmptyEnhance] in locations.emptyEnhanceRegion
+    private fun isServantEmpty() = imagePatterns(Images.EmptyEnhance) in locations.emptyEnhanceRegion
 
     /**
      * This function will check if the auto select is visible to start the selection of embers.
      */
-    private fun isAutoSelectVisible() = locations.servant.servantAutoSelectRegion.exists(
-        images[Images.ServantAutoSelect],
-        similarity = autoSelectSimilarity
-    )
+    private fun isAutoSelectVisible() = imagePatterns(Images.ServantAutoSelect).any {
+        locations.servant.servantAutoSelectRegion.exists(it, similarity = autoSelectSimilarity)
+    }
 
     /**
      * This function will check if the ember selection dialog is visible.
      */
     private fun isEmberSelectionDialogVisible(): Boolean {
-        val pattern = when (prefs.gameServer) {
-            is GameServer.Jp, is GameServer.Kr, is GameServer.Cn -> images[Images.Execute]
-            else -> images[Images.Ok]
+        val patterns = when (prefs.gameServer) {
+            // TranslateFGO uses "OK" here, while unpatched JP uses "Execute".
+            is GameServer.Jp -> imagePatterns(Images.Execute) + images[Images.Ok, GameServers.default]
+            is GameServer.Kr, is GameServer.Cn -> imagePatterns(Images.Execute)
+            else -> imagePatterns(Images.Ok)
         }
-        return pattern in locations.servant.emberConfirmationDialogRegion
+        return patterns in locations.servant.emberConfirmationDialogRegion
     }
 
     /**
      * This function will check if the empty ember or QP dialog is visible.
      */
     private fun isEmptyEmberOrQPDialogVisible() =
-        images[Images.Close] in locations.servant.emptyEmberOrQPDialogRegion
+        imagePatterns(Images.Close) in locations.servant.emptyEmberOrQPDialogRegion
     
     /**
      * This function will handle the prompt dialog.
      *
-     * If the script is in the ascension menu, it will close the prompt dialog and return.
+     * During an upgrade, dismiss completion prompts without treating them as missing embers.
      * @see isInAscensionMenu
      */
     private fun handlePromptDialog() {
-        if (isInAscension) {
+        if (upgrade != null) {
             locations.servant.emptyEmberOrQPDialogRegion.click()
             return
         }
@@ -424,13 +474,13 @@ class AutoServantLevel @Inject constructor(
      * @see isRedirectAscensionVisible
      * @see isRedirectGrailVisible
      */
-    private fun isMaxLevel() = images[Images.ServantMaxLevel] in locations.servant.servantMaxLevelRegion
+    private fun isMaxLevel() = imagePatterns(Images.ServantMaxLevel) in locations.servant.servantMaxLevelRegion
 
     /**
      * This function will check if the servant is temporary.
      * Temporary servants have additional check to ensure that they are going to be enhanced.
      */
-    private fun isTemporaryServant() = images[Images.Execute] in locations.tempServantEnhancementRegion
+    private fun isTemporaryServant() = imagePatterns(Images.Execute) in locations.tempServantEnhancementRegion
 
     /**
      * This function will check if the servant can auto select the minimum ember for low QP.
@@ -443,57 +493,50 @@ class AutoServantLevel @Inject constructor(
      * This function is for the temporary servants as they cannot do palingenesis and
      * thus needed another way to check if they are max level at FA.
      */
-    private fun isAutoSelectOff() = locations.servant.servantAutoSelectRegion.exists(
-        images[Images.ServantAutoSelectOff],
-        similarity = autoSelectSimilarity
-    )
+    private fun isAutoSelectOff() = imagePatterns(Images.ServantAutoSelectOff).any {
+        locations.servant.servantAutoSelectRegion.exists(it, similarity = autoSelectSimilarity)
+    }
 
     /**
      * This function will check if the servant can redirect to the grail menu.
      */
-    private fun isRedirectGrailVisible() = images[Images.ServantGrailRedirectFromMenu] in
+    private fun isRedirectGrailVisible() = imagePatterns(Images.ServantGrailRedirectFromMenu) in
             locations.servant.servantRedirectCheckRegion(prefs.gameServer)
 
     /**
      * This function will check if the servant can redirect to the ascension menu.
      */
-    private fun isRedirectAscensionVisible() = images[Images.ServantAscensionRedirectFromMenu] in
+    private fun isRedirectAscensionVisible() = imagePatterns(Images.ServantAscensionRedirectFromMenu) in
             locations.servant.servantRedirectCheckRegion(prefs.gameServer)
 
     /**
      * This function will wait until the grail menu is visible.
      */
-    private fun waitUntilGrailVisible() = locations.enhancementBannerRegion.exists(
-        images[Images.ServantGrailBanner],
-        similarity = 0.7,
-        timeout = 5.seconds
-    )
+    private fun waitUntilGrailVisible() = imagePatterns(Images.ServantGrailBanner)
+        .associateWith { locations.enhancementBannerRegion }
+        .exists(similarity = 0.7, timeout = 5.seconds)
 
     /**
      * This function will wait until the ascension menu is visible.
      */
-    private fun waitUntilAscensionVisible() = locations.enhancementBannerRegion.exists(
-        images[Images.ServantAscensionBanner],
-        similarity = 0.7,
-        timeout = 5.seconds
-    )
+    private fun waitUntilAscensionVisible() = imagePatterns(Images.ServantAscensionBanner)
+        .associateWith { locations.enhancementBannerRegion }
+        .exists(similarity = 0.7, timeout = 5.seconds)
 
     /**
      * This function will check if the servant menu is visible.
      * This is used to ensure that the script is in the right menu.
      * and it delays the script to save computation for checking in the loop.
      */
-    private fun waitUntilServantMenuVisible() = locations.servant.servantAutoSelectRegion.exists(
-        images[Images.ServantAutoSelect],
-        similarity = 0.7,
-        timeout = 5.seconds
-    )
+    private fun waitUntilServantMenuVisible() = (imagePatterns(Images.ServantAutoSelect) + imagePatterns(Images.ServantAutoSelectOff))
+        .associateWith { locations.servant.servantAutoSelectRegion }
+        .exists(similarity = 0.7, timeout = 5.seconds)
 
     /**
      * This function will only run if the script is in the ascension menu.
      * This will check if the script would return to the enhancement menu.
      */
-    private fun isReturnToLevel() = images[Images.ServantAscensionReturnToLevel] in
+    private fun isReturnToLevel() = imagePatterns(Images.ServantAscensionReturnToLevel) in
             locations.servant.ascensionReturnToLevelRegion
 
     /**
@@ -503,14 +546,20 @@ class AutoServantLevel @Inject constructor(
     private fun waitForEnhancementConfirmation(): Boolean {
         val dialogs = okButtonPatterns(prefs.gameServer)
             .associateWith { locations.servant.finalConfirmRegion } +
-                mapOf(images[Images.Execute] to locations.tempServantEnhancementRegion)
+                imagePatterns(Images.Execute).associateWith { locations.tempServantEnhancementRegion }
 
         return dialogs.exists(timeout = 3.seconds)
     }
 
     private fun okButtonPatterns(gameServer: GameServer) = when (gameServer) {
         // KR has 2 OK buttons
-        is GameServer.Kr -> listOf(images[Images.Ok], images[Images.OkKR])
-        else -> listOf(images[Images.Ok])
+        is GameServer.Kr -> imagePatterns(Images.Ok) + images[Images.OkKR]
+        else -> imagePatterns(Images.Ok)
+    }
+
+    /** Keep the server's layout and behavior, but also accept TranslateFGO's English labels. */
+    private fun imagePatterns(image: Images) = when (prefs.gameServer) {
+        is GameServer.Jp -> listOf(images[image], images[image, GameServers.default])
+        else -> listOf(images[image])
     }
 }

@@ -73,7 +73,12 @@ class BattleState @Inject constructor() {
     fun nextTurn() = runState.nextTurn()
     fun nextStage() = runState.nextStage()
 
-    fun nextRun() = ++runs
+    fun nextRun(): Int {
+        forceSpam = false
+        return ++runs
+    }
+
+    var forceSpam = false
 
     var isForcedSupport: Boolean = false
 }

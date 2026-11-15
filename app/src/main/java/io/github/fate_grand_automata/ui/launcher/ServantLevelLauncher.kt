@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +40,10 @@ fun servantLevelLauncher(
     var shouldPerformAscension by servantEnhancementPrefsCore.shouldPerformAscension.remember()
 
     var shouldRedirectGrail by servantEnhancementPrefsCore.shouldRedirectGrail.remember()
+
+    var performGrail by remember { mutableStateOf(false) }
+    var shouldLimitAscensions by remember { mutableStateOf(false) }
+    var ascensionLimit by remember { mutableIntStateOf(1) }
 
     LazyColumn(
         modifier = modifier
@@ -135,8 +141,31 @@ fun servantLevelLauncher(
                         }
                     )
                 VerticalDivider()
-                Spacer(modifier = Modifier.weight(1f))
+                RowTextCheckBox(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.servant_enhancement_perform_grail),
+                    status = performGrail,
+                    onStatusChange = {
+                        performGrail = it
+                        if (it) shouldRedirectGrail = true
+                    }
+                )
             }
+        }
+        item {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 5.dp))
+            LimitItem(
+                shouldLimit = shouldLimitAscensions,
+                onShouldLimitChange = { shouldLimitAscensions = it },
+                text = stringResource(R.string.servant_enhancement_ascension_limit),
+                count = ascensionLimit,
+                onCountChange = { ascensionLimit = it }
+            )
+            Text(
+                text = stringResource(R.string.servant_enhancement_ascension_limit_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
         }
     }
 
@@ -144,7 +173,10 @@ fun servantLevelLauncher(
     return ScriptLauncherResponseBuilder(
         canBuild = { true },
         build = {
-            ScriptLauncherResponse.ServantEnhancement
+            ScriptLauncherResponse.ServantEnhancement(
+                ascensionLimit = if (shouldLimitAscensions) ascensionLimit else null,
+                performGrail = shouldRedirectGrail && performGrail
+            )
         }
     )
 }

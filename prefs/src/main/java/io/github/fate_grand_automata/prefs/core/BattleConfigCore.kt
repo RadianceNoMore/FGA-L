@@ -139,6 +139,9 @@ class BattleConfigCore(
         defaultSpamConfig
     )
 
+    val spamOnlyAfterScriptEnd = maker.bool("spam_only_after_script_end", false)
+    val forceSpamOnAutoSetup = maker.bool("force_spam_on_auto_setup", false)
+
     val party = maker.stringAsInt("autoskill_party", -1)
     val useForcedSupportPath = maker.bool("use_forced_support_path", false)
     val partyForcedSupport = maker.stringAsInt("autoskill_party_forced_support", -1)

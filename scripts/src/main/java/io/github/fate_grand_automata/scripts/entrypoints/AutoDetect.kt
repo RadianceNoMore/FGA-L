@@ -16,6 +16,9 @@ class AutoDetect @Inject constructor(
         }
 
         when {
+            findImage(locations.enhancementBannerRegion, Images.SkillMenuBanner) ->
+                ScriptModeEnum.SkillLevel
+
             images[Images.FriendSummon] in locations.fp.summonCheck ||
                     findImage(locations.fp.continueSummonRegion, Images.FPSummonContinue) ||
                     images[Images.FriendSummon] in locations.fp.initialSummonCheck ->

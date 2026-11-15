@@ -25,6 +25,9 @@ enum class Images(val path: String) {
     CEDetails("ce_details.png"),
     Repeat("repeat.png"),
     QuestReward("questreward.png"),
+    QuestPhaseClear("quest_phase_clear.png"),
+    AutoSetupConfirmation("auto_setup_confirmation.png"),
+    PartyStartBattle("party_start_battle.png"),
     Retry("retry.png"),
     Withdraw("withdraw.png"),
     LotteryBoxFinished("lottery.png"),
@@ -52,6 +55,7 @@ enum class Images(val path: String) {
     FriendSummon("friend_summon.png"),
     DropScrollbar("drop_scrollbar.png"),
     SupportExtra("support_extra.png"),
+    SupportExtraGrid("support_extra_grid.png"),
     SupportNotFound("support_not_found.png"),
     Support("support.png"),
     SupportScrollBarTop("support_scrollbar_top.png"),
@@ -72,6 +76,10 @@ enum class Images(val path: String) {
     CEProsperityLv1("prosperity_0.png"),
     CESynchronizationLv1("synchronization_0.png"),
     SkillUse("skill_use.png"),
+    SkillMenuBanner("skill_menu_banner.png"),
+    SkillInsufficientMats("skill_insufficient_mats.png"),
+    SkillInsufficientQP("skill_insufficient_qp.png"),
+    SkillLocked("skill_locked.png"),
     RankUp("rank_up.png"),
     Close("close.png"),
     ServantAutoSelect("servant_auto_select.png"),
@@ -98,5 +106,6 @@ enum class Images(val path: String) {
     Cancel("cancel.png"),
     TeapotsOff("teapots_off.png"),
     TeapotsOn("teapots_on.png"),
-    FormationRestriction("formation_restriction.png")
+    FormationRestriction("formation_restriction.png"),
+    FormationRestrictionDialog("formation_restriction_dialog.png")
 }

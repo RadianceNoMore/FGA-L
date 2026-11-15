@@ -71,6 +71,23 @@ fun SpamScreen(
         }
 
         item {
+            vm.battleConfigCore.spamOnlyAfterScriptEnd.SwitchPreference(
+                title = stringResource(R.string.spam_only_after_script_end),
+                summary = stringResource(R.string.spam_only_after_script_end_summary)
+            )
+
+            HorizontalDivider()
+        }
+
+        item {
+            vm.battleConfigCore.forceSpamOnAutoSetup.SwitchPreference(
+                title = stringResource(R.string.force_spam_on_auto_setup),
+                summary = stringResource(R.string.force_spam_on_auto_setup_summary)
+            )
+            HorizontalDivider()
+        }
+
+        item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(16.dp, 5.dp)

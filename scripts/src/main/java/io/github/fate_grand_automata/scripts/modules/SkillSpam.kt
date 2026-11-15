@@ -24,14 +24,18 @@ class SkillSpam @Inject constructor(
         val skillSpamDelay = 0.25.seconds
     }
 
-    fun spamSkills() {
+    fun spamSkills(allowSpam: Boolean, automatic: Boolean = false) {
+        if (!allowSpam) {
+            return
+        }
+
         for (servantSlot in FieldSlot.list) {
             val skills = servantSlot.skills()
             val teamSlot = servantTracker.deployed[servantSlot] ?: continue
             val servantSpamConfig = spamConfig[teamSlot]
 
             servantSpamConfig.skills.forEachIndexed { skillIndex, skillSpamConfig ->
-                if (caster.canSpam(skillSpamConfig.spam) && (state.stage + 1) in skillSpamConfig.waves) {
+                if (automatic || (caster.canSpam(skillSpamConfig.spam) && (state.stage + 1) in skillSpamConfig.waves)) {
                     val skill = skills[skillIndex]
                     val skillImage = servantTracker
                         .checkImages[teamSlot]

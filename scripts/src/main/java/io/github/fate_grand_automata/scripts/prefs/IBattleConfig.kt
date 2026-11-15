@@ -27,6 +27,8 @@ interface IBattleConfig {
     val shuffleCardsWave: Int
 
     var spam: List<ServantSpamConfig>
+    val spamOnlyAfterScriptEnd: Boolean
+    val forceSpamOnAutoSetup: Boolean
     val autoChooseTarget: Boolean
 
     val server: GameServer?

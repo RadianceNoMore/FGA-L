@@ -34,6 +34,9 @@ internal class BattleConfig(
 
     override val autoChooseTarget by prefs.autoChooseTarget
 
+    override val spamOnlyAfterScriptEnd by prefs.spamOnlyAfterScriptEnd
+    override val forceSpamOnAutoSetup by prefs.forceSpamOnAutoSetup
+
     override val server by prefs.server.map(
         defaultValue = null,
         convert = { it.asGameServer() },

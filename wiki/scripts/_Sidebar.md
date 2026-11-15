@@ -5,3 +5,4 @@
 - [Lottery](Lottery)
 - [Support Image Maker](Support-Image-Maker)
 - [Gift Box](Gift-Box)
+- [Auto Level Skills](Auto-Level-Skills)

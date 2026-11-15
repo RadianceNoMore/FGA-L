@@ -78,17 +78,27 @@ class Battle @Inject constructor(
 
         servantTracker.beginTurn()
 
-        val npUsage = autoSkill.execute(state.stage, state.turn)
-        skillSpam.spamSkills()
+        val allowSpam = allowSpam()
+        val npUsage = if (state.forceSpam) NPUsage.none else autoSkill.execute(state.stage, state.turn)
+        val automatic = state.forceSpam || battleConfig.spamOnlyAfterScriptEnd
+        skillSpam.spamSkills(allowSpam, automatic)
 
         val cards = clickAttack()
             .takeUnless { shouldShuffle(it, npUsage) }
             ?: shuffleCards()
 
-        card.clickCommandCards(cards, npUsage)
+        card.clickCommandCards(cards, npUsage, allowSpam, automatic)
 
         0.5.seconds.wait()
     }
+
+    /**
+     * Spam normally runs alongside the script (original behavior). When the
+     * battle config enables "spam only after script end", gate every spam
+     * action on the scripted skill command having no casts left this run.
+     */
+    private fun allowSpam() =
+        state.forceSpam || !battleConfig.spamOnlyAfterScriptEnd || autoSkill.isScriptComplete(state.stage, state.turn)
 
     private fun shouldShuffle(cards: List<ParsedCard>, npUsage: NPUsage): Boolean {
         // Not this wave

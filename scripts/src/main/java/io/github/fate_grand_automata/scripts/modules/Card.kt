@@ -30,18 +30,21 @@ class Card @Inject constructor(
         parser.parse()
     }
 
-    private val spamNps: Set<CommandCard.NP>
-        get() =
+    private fun spamNps(allowSpam: Boolean, automatic: Boolean): Set<CommandCard.NP> =
+        if (!allowSpam) {
+            emptySet()
+        } else {
             (FieldSlot.list.zip(CommandCard.NP.list))
                 .mapNotNull { (servantSlot, np) ->
                     val teamSlot = servantTracker.deployed[servantSlot] ?: return@mapNotNull null
                     val npSpamConfig = spamConfig[teamSlot].np
 
-                    if (caster.canSpam(npSpamConfig.spam) && (state.stage + 1) in npSpamConfig.waves)
+                    if (automatic || (caster.canSpam(npSpamConfig.spam) && (state.stage + 1) in npSpamConfig.waves))
                         np
                     else null
                 }
                 .toSet()
+        }
 
     private fun pickCards(
         cards: List<ParsedCard>,
@@ -67,7 +70,9 @@ class Card @Inject constructor(
 
     fun clickCommandCards(
         cards: List<ParsedCard>,
-        npUsage: NPUsage
+        npUsage: NPUsage,
+        allowSpam: Boolean = true,
+        automatic: Boolean = false
     ) {
         val pickedCards = pickCards(cards, npUsage)
             .take(3)
@@ -79,7 +84,7 @@ class Card @Inject constructor(
                 .forEach { caster.use(it) }
         }
 
-        val nps = npUsage.nps + spamNps
+        val nps = npUsage.nps + spamNps(allowSpam, automatic)
 
         if (nps.isNotEmpty()) {
             nps

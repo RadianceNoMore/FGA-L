@@ -16,6 +16,7 @@ class Locations @Inject constructor(
     val attack: AttackScreenLocations,
     val battle: BattleScreenLocations,
     val servant: ServantLevelLocations,
+    val skill: SkillLevelLocations,
 ) : IScriptAreaTransforms by scriptAreaTransforms {
 
     val continueRegion = Region(120, 1000, 800, 300).xFromCenter()
@@ -60,6 +61,13 @@ class Locations @Inject constructor(
             Region(-1470, 460, 240, 60)
         else Region(-1280, 460, 240, 60))
             .xFromRight()
+
+    // Popup title; independent of the required servant(s) and the explanation below it.
+    val formationRestrictionDialogRegion = Region(-470, 150, 940, 110).xFromCenter()
+    val formationRestrictionDialogCloseClick = Location(0, 1200).xFromCenter()
+    val autoSetupConfirmationRegion = Region(-600, 80, 1200, 160).xFromCenter()
+    val autoSetupConfirmClick = Location(575, 1210).xFromCenter()
+    val partyStartBattleRegion = Region(-470, 1230, 460, 200).xFromRight()
 
     val menuStartQuestClick =
         (if (isWide)
@@ -122,6 +130,7 @@ class Locations @Inject constructor(
     val resultMatRewardsRegion = Region(800, 1220, 280, 130).xFromCenter()
     val resultClick = Location(320, 1350).xFromCenter()
     val resultQuestRewardRegion = Region(350, 140, 370, 250).xFromCenter()
+    val resultQuestPhaseClearRegion = Region(-650, 120, 1200, 300).xFromCenter()
     val resultDropScrollbarRegion = Region(980, 167, 100, 88).xFromCenter()
     val resultDropScrollEndClick = Location(1030, 968).xFromCenter()
     val resultMasterExpRegion = Region(0, 350, 400, 110).xFromCenter()
