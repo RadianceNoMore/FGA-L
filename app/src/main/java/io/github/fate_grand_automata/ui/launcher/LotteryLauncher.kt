@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.fate_grand_automata.R
 import io.github.fate_grand_automata.scripts.prefs.IPreferences
+import io.github.fate_grand_automata.ui.Stepper
 
 @Composable
 fun lotteryLauncher(
@@ -28,6 +29,7 @@ fun lotteryLauncher(
     modifier: Modifier = Modifier
 ): ScriptLauncherResponseBuilder {
     var receiveEmbers by remember { mutableStateOf(prefs.receiveEmbersWhenGiftBoxFull) }
+    var clickCount by remember { mutableStateOf(prefs.lotteryClickCount.coerceIn(10, 20)) }
     var maxGoldEmberStackSize by remember { mutableStateOf(prefs.maxGoldEmberStackSize) }
     var maxGoldEmberTotalCount by remember { mutableStateOf(prefs.maxGoldEmberTotalCount) }
 
@@ -46,6 +48,19 @@ fun lotteryLauncher(
                 .padding(5.dp)
                 .padding(bottom = 16.dp)
         )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(R.string.p_lottery_click_count),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Stepper(value = clickCount, onValueChange = { clickCount = it }, valueRange = 10..20)
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -68,6 +83,10 @@ fun lotteryLauncher(
         }
 
         if (receiveEmbers) {
+            Text(
+                stringResource(R.string.lottery_receive_flow),
+                style = MaterialTheme.typography.bodySmall
+            )
             GiftBoxLauncherContent(
                 maxGoldEmberStackSize = maxGoldEmberStackSize,
                 changeMaxGoldEmberStackSize = { maxGoldEmberStackSize = it },
@@ -83,7 +102,8 @@ fun lotteryLauncher(
             ScriptLauncherResponse.Lottery(
                 if (receiveEmbers) {
                     ScriptLauncherResponse.GiftBox(maxGoldEmberStackSize, maxGoldEmberTotalCount)
-                } else null
+                } else null,
+                clickCount
             )
         }
     )

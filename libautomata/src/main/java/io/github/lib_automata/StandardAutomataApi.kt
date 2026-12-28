@@ -55,7 +55,8 @@ class StandardAutomataApi @Inject constructor(
 
     override fun Region.isBlack() = imageMatcher.isBlack(this)
 
-    override fun Region.detectText(outlinedText: Boolean): String {
+    override fun Region.detectText(outlinedText: Boolean, textScale: Int, mode: OcrMode): String {
+        require(textScale in 1..4)
         screenshotManager.getScreenshot()
             .crop(transform.toImage(this))
             /*
@@ -70,9 +71,14 @@ class StandardAutomataApi @Inject constructor(
                     }
                 } else it
             }
+            .let { pattern ->
+                if (textScale == 1) pattern else pattern.use {
+                    it.resize(Size(it.width * textScale, it.height * textScale))
+                }
+            }
             .also { highlight(this, HighlightColor.Info) }
             .use {
-                return ocrService.detectText(it)
+                return ocrService.detectText(it, mode)
             }
     }
 

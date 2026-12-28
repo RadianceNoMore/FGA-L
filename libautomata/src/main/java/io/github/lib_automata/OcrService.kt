@@ -5,5 +5,10 @@ package io.github.lib_automata
  * with it instead of waiting for the garbage collector to get around to it.
  */
 interface OcrService : AutoCloseable {
-    fun detectText(pattern: Pattern): String
+    fun detectText(pattern: Pattern, mode: OcrMode = OcrMode.Default): String
+}
+
+enum class OcrMode {
+    Default,
+    SingleLineDigits
 }

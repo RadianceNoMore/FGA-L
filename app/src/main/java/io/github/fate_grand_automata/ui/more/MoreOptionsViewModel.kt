@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.fate_grand_automata.R
 import io.github.fate_grand_automata.prefs.core.PrefsCore
+import io.github.fate_grand_automata.util.StopAlertNotifier
 import io.github.fate_grand_automata.util.StorageProvider
 import io.github.fate_grand_automata.util.SupportImageExtractor
 import kotlinx.coroutines.launch
@@ -18,10 +19,14 @@ import javax.inject.Inject
 @HiltViewModel
 class MoreOptionsViewModel @Inject constructor(
     val storageProvider: StorageProvider,
-    val prefsCore: PrefsCore
+    val prefsCore: PrefsCore,
+    private val stopAlertNotifier: StopAlertNotifier
 ) : ViewModel() {
     val storageSummary: MutableState<String?> = mutableStateOf(null)
     val extractSummary: MutableState<String> = mutableStateOf("")
+
+    val testAlertSending: MutableState<Boolean> = mutableStateOf(false)
+    val testAlertStatus: MutableState<String> = mutableStateOf("")
 
     init {
         storageSummary.value = storageProvider.rootDirName
@@ -49,6 +54,20 @@ class MoreOptionsViewModel @Inject constructor(
             storageProvider.setRoot(uri)
 
             storageSummary.value = storageProvider.rootDirName
+        }
+    }
+
+    fun sendTestAlert() {
+        if (testAlertSending.value) return
+        viewModelScope.launch {
+            testAlertSending.value = true
+            testAlertStatus.value = "Sending test alert..."
+            val result = stopAlertNotifier.sendTestAlert()
+            testAlertStatus.value = result.fold(
+                onSuccess = { "Test alert sent successfully." },
+                onFailure = { e -> "Failed: ${e.message ?: e::class.simpleName}" }
+            )
+            testAlertSending.value = false
         }
     }
 }

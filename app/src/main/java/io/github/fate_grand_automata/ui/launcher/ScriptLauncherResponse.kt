@@ -6,7 +6,8 @@ sealed class ScriptLauncherResponse {
     data object Cancel : ScriptLauncherResponse()
     data class FP(val limit: Int?) : ScriptLauncherResponse()
     data class Lottery(
-        val giftBox: GiftBox?
+        val giftBox: GiftBox?,
+        val clickCount: Int
     ) : ScriptLauncherResponse()
 
     data class GiftBox(

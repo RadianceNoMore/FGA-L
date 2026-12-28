@@ -28,6 +28,7 @@ class ScriptLauncherResponseHandler @Inject constructor(
             is ScriptLauncherResponse.Lottery -> {
                 val giftBoxResp = resp.giftBox
                 prefs.receiveEmbersWhenGiftBoxFull = giftBoxResp != null
+                prefs.lotteryClickCount = resp.clickCount
 
                 giftBoxResp?.let { handleGiftBoxResponse(it) }
 

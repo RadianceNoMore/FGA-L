@@ -24,6 +24,7 @@ import io.github.fate_grand_automata.scripts.entrypoints.AutoServantLevel
 import io.github.fate_grand_automata.scripts.entrypoints.AutoSkillLevel
 import io.github.fate_grand_automata.scripts.entrypoints.SupportImageMaker
 import io.github.fate_grand_automata.scripts.enums.GameServers
+import io.github.fate_grand_automata.scripts.alerts.ScriptExitClassifier
 import io.github.fate_grand_automata.scripts.enums.ScriptModeEnum
 import io.github.fate_grand_automata.scripts.prefs.IPreferences
 import io.github.fate_grand_automata.ui.exit.BattleExit
@@ -37,6 +38,7 @@ import io.github.fate_grand_automata.util.ImageLoader
 import io.github.fate_grand_automata.util.KnownException
 import io.github.fate_grand_automata.util.ScriptMessages
 import io.github.fate_grand_automata.util.ScriptState
+import io.github.fate_grand_automata.util.StopAlertNotifier
 import io.github.fate_grand_automata.util.StorageProvider
 import io.github.fate_grand_automata.util.messageAndStackTrace
 import io.github.fate_grand_automata.util.set
@@ -69,10 +71,13 @@ class ScriptManager @Inject constructor(
     private val clipboardManager: ClipboardManager,
     private val messageBox: ScriptRunnerMessageBox,
     @param:ServiceCoroutineScope private val scope: CoroutineScope,
-    private val launcherResponseHandler: ScriptLauncherResponseHandler
+    private val launcherResponseHandler: ScriptLauncherResponseHandler,
+    private val stopAlertNotifier: StopAlertNotifier
 ) {
     var scriptState: ScriptState = ScriptState.Stopped
         private set
+
+    private var activeScriptMode: ScriptModeEnum? = null
 
     /**
      * The OCR engine belonging to the current [ScriptComponent]. Held so its native Tesseract
@@ -159,6 +164,20 @@ class ScriptManager @Inject constructor(
 
         val scriptExitedString by lazy { context.getString(R.string.script_exited) }
 
+        val stopMode = activeScriptMode ?: preferences.scriptMode
+        activeScriptMode = null
+        val (alertReason, alertDetails) = describeExitForAlert(e)
+        val stopEvent = ScriptExitClassifier.classify(
+            e = e,
+            activeMode = stopMode,
+            reasonSummary = alertReason,
+            details = alertDetails,
+            isKnownError = e is KnownException
+        )
+        scope.launch(Dispatchers.IO) {
+            stopAlertNotifier.sendIfEnabled(stopEvent)
+        }
+
         when (e) {
             is SupportImageMaker.ExitException -> {
                 when (e.reason) {
@@ -177,6 +196,7 @@ class ScriptManager @Inject constructor(
                 val msg = when (e.reason) {
                     AutoLottery.ExitReason.PresentBoxFull -> context.getString(R.string.present_box_full)
                     AutoLottery.ExitReason.RanOutOfCurrency -> context.getString(R.string.lottery_currency_depleted)
+                    AutoLottery.ExitReason.NavigationFailed -> context.getString(R.string.lottery_navigation_failed)
                 }
 
                 messages.notify(msg)
@@ -192,6 +212,12 @@ class ScriptManager @Inject constructor(
                     )
 
                     AutoGiftBox.ExitReason.NoEmbersFound -> context.getString(R.string.no_embers_found)
+                    AutoGiftBox.ExitReason.CannotVerifyReceipt -> context.getString(R.string.gift_box_receipt_unverified)
+                    AutoGiftBox.ExitReason.FilterFailed -> context.getString(R.string.gift_box_filter_failed)
+                    AutoGiftBox.ExitReason.SelectionNotEmpty -> context.getString(R.string.gift_box_selection_not_empty)
+                    AutoGiftBox.ExitReason.SelectionFailed -> context.getString(R.string.gift_box_selection_failed)
+                    AutoGiftBox.ExitReason.UnclearEmber -> context.getString(R.string.gift_box_unclear_ember)
+                    AutoGiftBox.ExitReason.ScanLimitReached -> context.getString(R.string.gift_box_scan_incomplete)
                 }
 
                 messages.notify(msg)
@@ -487,6 +513,7 @@ class ScriptManager @Inject constructor(
             null
         }
 
+        activeScriptMode = preferences.scriptMode
         val entryPoint = entryPointProvider().apply {
             scriptExitListener = { onScriptExit(it) }
         }
@@ -535,6 +562,98 @@ class ScriptManager @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun describeExitForAlert(e: Exception): Pair<String, String?> = when (e) {
+        is SupportImageMaker.ExitException -> when (e.reason) {
+            SupportImageMaker.ExitReason.NotFound -> context.getString(R.string.support_img_maker_not_found) to null
+            SupportImageMaker.ExitReason.Success -> "Support images captured" to null
+        }
+
+        is AutoLottery.ExitException -> when (e.reason) {
+            AutoLottery.ExitReason.PresentBoxFull -> context.getString(R.string.present_box_full) to null
+            AutoLottery.ExitReason.RanOutOfCurrency -> context.getString(R.string.lottery_currency_depleted) to null
+            AutoLottery.ExitReason.NavigationFailed -> context.getString(R.string.lottery_navigation_failed) to null
+        }
+
+        is AutoGiftBox.ExitException -> when (val reason = e.reason) {
+            is AutoGiftBox.ExitReason.CannotSelectAnyMore -> context.getString(
+                R.string.picked_exp_stacks,
+                reason.pickedStacks,
+                reason.pickedGoldEmbers
+            ) to null
+            AutoGiftBox.ExitReason.NoEmbersFound -> context.getString(R.string.no_embers_found) to null
+            AutoGiftBox.ExitReason.CannotVerifyReceipt -> context.getString(R.string.gift_box_receipt_unverified) to null
+            AutoGiftBox.ExitReason.FilterFailed -> context.getString(R.string.gift_box_filter_failed) to null
+            AutoGiftBox.ExitReason.SelectionNotEmpty -> context.getString(R.string.gift_box_selection_not_empty) to null
+            AutoGiftBox.ExitReason.SelectionFailed -> context.getString(R.string.gift_box_selection_failed) to null
+            AutoGiftBox.ExitReason.UnclearEmber -> context.getString(R.string.gift_box_unclear_ember) to null
+            AutoGiftBox.ExitReason.ScanLimitReached -> context.getString(R.string.gift_box_scan_incomplete) to null
+        }
+
+        is AutoFriendGacha.ExitException -> when (val reason = e.reason) {
+            AutoFriendGacha.ExitReason.InventoryFull -> context.getString(R.string.inventory_full) to null
+            is AutoFriendGacha.ExitReason.Limit -> context.getString(R.string.times_rolled, reason.count) to null
+        }
+
+        is AutoBattle.ExitException -> formatBattleExitForAlert(e)
+
+        is AutoServantLevel.ExitException -> when (val reason = e.reason) {
+            AutoServantLevel.ExitReason.NoServantSelected -> context.getString(R.string.servant_enhancement_none_selected) to null
+            is AutoServantLevel.ExitReason.Unexpected ->
+                "${context.getString(R.string.unexpected_error)}: ${reason.exception.message}" to reason.exception.messageAndStackTrace
+            AutoServantLevel.ExitReason.MaxLevelAchieved -> context.getString(R.string.servant_enhancement_max_level) to null
+            AutoServantLevel.ExitReason.NoEmbersOrQPLeft -> context.getString(R.string.servant_enhancement_no_embers_or_qp_left) to null
+            AutoServantLevel.ExitReason.Abort -> context.getString(R.string.servant_enhancement_aborted) to null
+            AutoServantLevel.ExitReason.RedirectAscension -> context.getString(R.string.servant_enhancement_redirect_ascension_success) to null
+            AutoServantLevel.ExitReason.RedirectGrail -> context.getString(R.string.servant_enhancement_redirect_grail_success) to null
+            AutoServantLevel.ExitReason.UnableToPerformAscension -> context.getString(R.string.servant_enhancement_perform_ascension_failed) to null
+            AutoServantLevel.ExitReason.UnableToPerformPalingenesis -> context.getString(R.string.servant_enhancement_perform_grail_failed) to null
+            AutoServantLevel.ExitReason.ReturnToLevelFailed -> context.getString(R.string.servant_enhancement_return_to_level_failed) to null
+            is AutoServantLevel.ExitReason.AscensionLimitReached ->
+                context.getString(R.string.servant_enhancement_ascension_limit_reached, reason.count) to null
+        }
+
+        is AutoSkillLevel.ExitException -> formatSkillLevelExit(context, e) to null
+
+        is ScriptAbortException -> context.getString(R.string.stopped_by_user) to null
+
+        is AutoCEBomb.ExitException -> when (e.reason) {
+            AutoCEBomb.ExitReason.NoSuitableTargetCEFound -> context.getString(R.string.error_no_suitable_target_ce_found) to null
+        }
+
+        is KnownException -> e.reason.msg(context) to null
+
+        else -> context.getString(R.string.unexpected_error) to e.messageAndStackTrace
+    }
+
+    private fun formatBattleExitForAlert(e: AutoBattle.ExitException): Pair<String, String?> = when (val reason = e.reason) {
+        AutoBattle.ExitReason.Abort -> context.getString(R.string.stopped_by_user) to null
+        is AutoBattle.ExitReason.Unexpected -> {
+            val cause = reason.cause
+            if (cause is KnownException) {
+                cause.reason.msg(context) to null
+            } else {
+                "${context.getString(R.string.unexpected_error)}: ${cause?.message}" to cause?.messageAndStackTrace
+            }
+        }
+        AutoBattle.ExitReason.CEGet -> context.getString(R.string.ce_get) to null
+        is AutoBattle.ExitReason.LimitCEs -> context.getString(R.string.ces_dropped, reason.count) to null
+        is AutoBattle.ExitReason.LimitMaterials -> context.getString(R.string.mats_farmed, reason.count) to null
+        AutoBattle.ExitReason.WithdrawDisabled -> context.getString(R.string.withdraw_disabled) to null
+        AutoBattle.ExitReason.APRanOut -> context.getString(R.string.script_msg_ap_ran_out) to null
+        AutoBattle.ExitReason.InventoryFull -> context.getString(R.string.inventory_full) to null
+        is AutoBattle.ExitReason.LimitRuns -> context.getString(R.string.times_ran, reason.count) to null
+        AutoBattle.ExitReason.SupportSelectionManual -> context.getString(R.string.support_selection_manual) to null
+        AutoBattle.ExitReason.SupportSelectionPreferredNotSet -> context.getString(R.string.support_selection_preferred_not_set) to null
+        is AutoBattle.ExitReason.SkillCommandParseError -> "AutoSkill parse error" to reason.cause?.message
+        is AutoBattle.ExitReason.CardPriorityParseError -> "Card priority parse error" to reason.msg
+        AutoBattle.ExitReason.FirstClearRewards -> context.getString(R.string.first_clear_rewards) to null
+        AutoBattle.ExitReason.Paused -> context.getString(R.string.script_paused) to null
+        AutoBattle.ExitReason.StopAfterThisRun -> context.getString(R.string.stop_after_this_run) to null
+        AutoBattle.ExitReason.OutOfCommandSpells -> context.getString(R.string.p_stop_on_out_of_command_spell) to null
+        AutoBattle.ExitReason.FormationRestriction -> context.getString(R.string.formation_restriction_detected) to null
+        AutoBattle.ExitReason.AutoSetupRequired -> context.getString(R.string.auto_setup_required) to null
     }
 
     fun showStatus(status: Exception) {

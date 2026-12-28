@@ -94,7 +94,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.fate_grand_automata"
+        applicationId = "io.github.fate_grand_automata_l"
         minSdk = 24
         targetSdk = 36
         versionCode = System.getenv("FGA_VERSION_CODE")?.toInt() ?: 16
