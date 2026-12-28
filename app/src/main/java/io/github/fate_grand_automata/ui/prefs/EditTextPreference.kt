@@ -32,6 +32,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.sp
 import io.github.fate_grand_automata.R
 import io.github.fate_grand_automata.prefs.core.Pref
@@ -45,7 +46,8 @@ fun PreferenceTextEditor(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     validate: (String) -> Boolean = { true },
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
     var textFieldValue by remember(prefill) {
         mutableStateOf(
@@ -68,6 +70,7 @@ fun PreferenceTextEditor(
             .focusRequester(focusRequester),
         isError = !valid,
         keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation,
         textStyle = TextStyle(MaterialTheme.colorScheme.onBackground, fontSize = 16.sp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
@@ -124,7 +127,8 @@ fun Pref<String>.EditTextPreference(
     icon: VectorIcon? = null,
     enabled: Boolean = true,
     summary: (String) -> String = { it },
-    validate: (String) -> Boolean = { true }
+    validate: (String) -> Boolean = { true },
+    visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
     var state by remember()
     var editing by remember { mutableStateOf(false) }
@@ -144,6 +148,7 @@ fun Pref<String>.EditTextPreference(
             },
             onCancel = { editing = false },
             keyboardOptions = keyboardOptions,
+            visualTransformation = visualTransformation,
             modifier = modifier
         )
     } else {

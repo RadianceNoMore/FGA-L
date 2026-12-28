@@ -153,4 +153,6 @@ class PrefsCore @Inject constructor(
         }
 
     val servantEnhancement = ServantEnhancementPrefsCore(maker)
+
+    val stopAlerts = StopAlertPrefsCore(maker)
 }

@@ -85,6 +85,10 @@ private fun MoreOptionsContent(
                                 }
                             }
 
+                            MoreSettingsGroup.Alerts -> {
+                                stopAlertsGroup(vm.prefsCore, vm)
+                            }
+
                             MoreSettingsGroup.Advanced -> {
                                 advancedGroup(
                                     vm.prefsCore,
@@ -102,12 +106,13 @@ private fun MoreOptionsContent(
 }
 
 private enum class MoreSettingsGroup {
-    Battle, Storage, Advanced;
+    Battle, Storage, Alerts, Advanced;
 
     val stringRes
         get() = when (this) {
             Battle -> R.string.p_script_mode_battle
             Storage -> R.string.p_storage
+            Alerts -> R.string.p_stop_alerts
             Advanced -> R.string.p_advanced
         }
 }
