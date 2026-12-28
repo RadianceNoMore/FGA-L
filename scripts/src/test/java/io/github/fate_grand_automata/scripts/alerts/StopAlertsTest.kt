@@ -5,7 +5,6 @@ import assertk.assertions.contains
 import assertk.assertions.doesNotContain
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
-import assertk.assertions.isNotEmpty
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import io.github.fate_grand_automata.scripts.entrypoints.AutoBattle
@@ -21,8 +20,6 @@ import io.github.lib_automata.ScriptAbortException
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import java.nio.charset.StandardCharsets
-import java.util.Base64
 
 class StopAlertsTest {
 
@@ -31,14 +28,22 @@ class StopAlertsTest {
     ) : AlertHttpClient {
         data class Call(val method: String, val url: String, val body: String?, val headers: Map<String, String>)
         val calls = mutableListOf<Call>()
+        val redirectFlags = mutableListOf<Boolean>()
 
-        override fun get(url: String, headers: Map<String, String>): AlertHttpResponse {
+        override fun get(url: String, headers: Map<String, String>, followRedirects: Boolean): AlertHttpResponse {
             calls += Call("GET", url, null, headers)
+            redirectFlags += followRedirects
             return responder("GET", url, null, headers)
         }
 
-        override fun postJson(url: String, jsonBody: String, headers: Map<String, String>): AlertHttpResponse {
+        override fun postJson(
+            url: String,
+            jsonBody: String,
+            headers: Map<String, String>,
+            followRedirects: Boolean
+        ): AlertHttpResponse {
             calls += Call("POST_JSON", url, jsonBody, headers)
+            redirectFlags += followRedirects
             return responder("POST_JSON", url, jsonBody, headers)
         }
 
@@ -81,19 +86,18 @@ class StopAlertsTest {
         assertThat(manualOnNormalOff.shouldNotify(ScriptModeEnum.Battle, StopAlertCategory.Manual)).isTrue()
         assertThat(manualOnNormalOff.shouldNotify(ScriptModeEnum.Battle, StopAlertCategory.Error)).isTrue()
 
-        // GoogleAccount method configuration checks
-        val googleBase = StopAlertConfig(
+        // Google Apps Script method configuration checks (https only)
+        val appsScriptBase = StopAlertConfig(
             enabled = true,
-            method = StopAlertMethod.GoogleAccount,
-            googleClientId = "12345.apps.googleusercontent.com",
-            googleRefreshToken = "refresh-tok",
-            googleConnectedEmail = "user@gmail.com"
+            method = StopAlertMethod.GoogleAppsScript,
+            appsScriptUrl = "https://script.google.com/macros/s/abc/exec"
         )
-        assertThat(googleBase.isConfigured()).isTrue()
-        assertThat(googleBase.effectiveGoogleRecipient()).isEqualTo("user@gmail.com")
-        assertThat(googleBase.copy(googleRecipientEmail = "alt@gmail.com").effectiveGoogleRecipient()).isEqualTo("alt@gmail.com")
-        assertThat(googleBase.copy(googleRefreshToken = "", googleAccessToken = "").isConfigured()).isFalse()
-        assertThat(googleBase.copy(googleClientId = "").isConfigured()).isFalse()
+        assertThat(appsScriptBase.isConfigured()).isTrue()
+        assertThat(appsScriptBase.shouldNotify(ScriptModeEnum.Battle, StopAlertCategory.Normal)).isTrue()
+        assertThat(appsScriptBase.copy(appsScriptUrl = "https://example.com/relay").isConfigured()).isTrue()
+        assertThat(appsScriptBase.copy(appsScriptUrl = "").isConfigured()).isFalse()
+        assertThat(appsScriptBase.copy(appsScriptUrl = "http://script.google.com/macros/s/abc/exec").isConfigured()).isFalse()
+        assertThat(appsScriptBase.copy(optedOutModes = setOf(ScriptModeEnum.Battle)).shouldNotify(ScriptModeEnum.Battle, StopAlertCategory.Normal)).isFalse()
     }
 
     @Test
@@ -221,137 +225,207 @@ class StopAlertsTest {
         assertThat(ex.message!!).contains("401")
     }
 
+    private val execUrl = "https://script.google.com/macros/s/AKfycb_test/exec"
+    private val echoUrl = "https://script.googleusercontent.com/macros/echo?user_content_key=xyz"
+
+    private fun appsScriptEvent() = ScriptStopEvent(
+        mode = ScriptModeEnum.Lottery,
+        category = StopAlertCategory.Normal,
+        reasonSummary = "Present box full",
+        details = "Line 1\nLine 2",
+        timestampIso = "2026-12-29T02:20:00+07:00"
+    )
+
     @Test
-    fun `gmail oauth PKCE challenge and authorization URL match RFC 7636`() {
-        // RFC 7636 Appendix B test vector
-        val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
-        val challenge = GmailOAuthClient.computeCodeChallenge(verifier)
-        assertThat(challenge).isEqualTo("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
-
-        val generated = GmailOAuthClient.generateCodeVerifier()
-        assertThat(generated).isNotEmpty()
-        assertThat(generated).doesNotContain("=")
-        assertThat(generated).doesNotContain("+")
-        assertThat(generated).doesNotContain("/")
-
-        val authUrl = GmailOAuthClient.buildAuthorizationUrl(
-            clientId = "test-client-id.apps.googleusercontent.com",
-            redirectUri = "http://127.0.0.1:41234/callback",
-            codeChallenge = challenge,
-            state = "abc123"
+    fun `apps script payload includes optional to and token only when set`() {
+        val event = appsScriptEvent()
+        val bare = StopAlertConfig(
+            enabled = true,
+            method = StopAlertMethod.GoogleAppsScript,
+            appsScriptUrl = execUrl
         )
-        assertThat(authUrl).contains("accounts.google.com/o/oauth2/v2/auth")
-        assertThat(authUrl).contains("code_challenge_method=S256")
-        assertThat(authUrl).contains("access_type=offline")
-        assertThat(authUrl).contains("prompt=consent")
-        assertThat(authUrl).contains("gmail.send")
-        assertThat(authUrl).contains("userinfo.email")
-        assertThat(authUrl).contains("state=abc123")
+
+        val withoutOptional = GoogleAppsScriptAlertSender.buildPayloadJson(
+            config = bare,
+            event = event,
+            subject = "Subject",
+            body = "Body",
+            appInfo = "FGA-L 0.1.15 (ci)",
+            isTest = false
+        )
+        assertThat(withoutOptional).contains("\"subject\":\"Subject\"")
+        assertThat(withoutOptional).contains("\"body\":\"Body\"")
+        assertThat(withoutOptional).contains("\"mode\":\"Lottery\"")
+        assertThat(withoutOptional).contains("\"category\":\"Normal\"")
+        assertThat(withoutOptional).contains("\"reason\":\"Present box full\"")
+        assertThat(withoutOptional).contains("\"timestamp\":\"2026-12-29T02:20:00+07:00\"")
+        assertThat(withoutOptional).contains("\"app\":\"FGA-L 0.1.15 (ci)\"")
+        assertThat(withoutOptional).contains("\"test\":false")
+        assertThat(withoutOptional).doesNotContain("\"to\"")
+        assertThat(withoutOptional).doesNotContain("\"token\"")
+
+        val withOptional = GoogleAppsScriptAlertSender.buildPayloadJson(
+            config = bare.copy(
+                appsScriptRecipientEmail = "alerts@example.com",
+                appsScriptToken = "shared-\"secret"
+            ),
+            event = event,
+            subject = "Subject",
+            body = "Body",
+            appInfo = "FGA-L",
+            isTest = true
+        )
+        assertThat(withOptional).contains("\"to\":\"alerts@example.com\"")
+        assertThat(withOptional).contains("\"token\":\"shared-\\\"secret\"")
+        assertThat(withOptional).contains("\"test\":true")
     }
 
     @Test
-    fun `gmail oauth refreshes expired token and sends base64url RFC 2822 message`() {
-        val fake = FakeHttpClient { _, url, _, headers ->
+    fun `apps script follows 302 echo redirect with GET and succeeds on ok true`() {
+        val fake = FakeHttpClient { method, url, _, _ ->
             when {
-                url == GmailOAuthClient.TOKEN_ENDPOINT -> AlertHttpResponse(
-                    200,
-                    """{"access_token":"fresh-access-tok","expires_in":3600,"token_type":"Bearer"}"""
-                )
-                url == GmailOAuthClient.GMAIL_SEND_ENDPOINT -> {
-                    assertThat(headers["Authorization"]).isEqualTo("Bearer fresh-access-tok")
-                    AlertHttpResponse(200, """{"id":"msg-123"}""")
-                }
-                else -> AlertHttpResponse(404, "not found")
+                method == "POST_JSON" && url == execUrl ->
+                    AlertHttpResponse(302, "", mapOf("location" to echoUrl))
+                method == "GET" && url == echoUrl ->
+                    AlertHttpResponse(200, """{"ok":true}""")
+                else -> AlertHttpResponse(500, "unexpected $method $url")
             }
         }
-
         val config = StopAlertConfig(
             enabled = true,
-            method = StopAlertMethod.GoogleAccount,
-            googleClientId = "cid",
-            googleClientSecret = "csec",
-            googleAccessToken = "stale-tok",
-            googleRefreshToken = "refresh-tok",
-            googleTokenExpiryEpochSec = 1000L,
-            googleConnectedEmail = "me@gmail.com"
+            method = StopAlertMethod.GoogleAppsScript,
+            appsScriptUrl = execUrl,
+            appsScriptRecipientEmail = "alerts@example.com",
+            appsScriptToken = "shared-secret"
         )
 
-        var persistedToken: String? = null
-        var persistedExpiry: Long? = null
+        GoogleAppsScriptAlertSender.send(config, appsScriptEvent(), appInfo = "FGA-L", httpClient = fake)
 
-        GmailOAuthClient.sendMessage(
-            config = config,
-            subject = "[FGA] Battle stopped (Normal): AP ran out",
-            body = "Line 1\nLine 2",
-            httpClient = fake,
-            nowEpochSec = 2000L,
-            onTokenRefreshed = { tok, exp ->
-                persistedToken = tok
-                persistedExpiry = exp
-            }
-        )
-
-        assertThat(persistedToken).isEqualTo("fresh-access-tok")
-        assertThat(persistedExpiry).isEqualTo(5600L)
         assertThat(fake.calls.size).isEqualTo(2)
-
-        val sendBody = fake.calls[1].body!!
-        val rawB64 = GmailOAuthClient.extractJsonString(sendBody, "raw")!!
-        val decodedMime = String(Base64.getUrlDecoder().decode(rawB64), StandardCharsets.UTF_8)
-        assertThat(decodedMime).contains("To: <me@gmail.com>\r\n")
-        assertThat(decodedMime).contains("Subject: [FGA] Battle stopped (Normal): AP ran out\r\n")
-        assertThat(decodedMime).contains("Content-Type: text/plain; charset=UTF-8\r\n")
-        assertThat(decodedMime).contains("Line 1\r\nLine 2")
+        assertThat(fake.calls[0].method).isEqualTo("POST_JSON")
+        assertThat(fake.calls[0].url).isEqualTo(execUrl)
+        assertThat(fake.calls[0].body!!).contains("\"to\":\"alerts@example.com\"")
+        assertThat(fake.calls[0].body!!).contains("\"token\":\"shared-secret\"")
+        assertThat(fake.calls[0].headers.containsKey("Authorization")).isFalse()
+        assertThat(fake.redirectFlags[0]).isFalse()
+        assertThat(fake.calls[1].method).isEqualTo("GET")
+        assertThat(fake.calls[1].url).isEqualTo(echoUrl)
+        assertThat(fake.redirectFlags[1]).isFalse()
     }
 
     @Test
-    fun `gmail oauth retries once on 401 by refreshing token`() {
-        var sendAttempts = 0
-        val fake = FakeHttpClient { _, url, _, _ ->
+    fun `apps script accepts a direct 2xx response and follows 303 redirects`() {
+        val direct = FakeHttpClient { _, _, _, _ -> AlertHttpResponse(200, """{"ok":true}""") }
+        val config = StopAlertConfig(
+            enabled = true,
+            method = StopAlertMethod.GoogleAppsScript,
+            appsScriptUrl = execUrl
+        )
+        GoogleAppsScriptAlertSender.send(config, appsScriptEvent(), appInfo = "FGA-L", isTest = true, httpClient = direct)
+        assertThat(direct.calls.size).isEqualTo(1)
+        assertThat(direct.calls[0].body!!).contains("\"test\":true")
+        assertThat(direct.calls[0].body!!).doesNotContain("\"to\"")
+        assertThat(direct.calls[0].body!!).doesNotContain("\"token\"")
+
+        val seeOther = FakeHttpClient { method, url, _, _ ->
             when {
-                url == GmailOAuthClient.GMAIL_SEND_ENDPOINT && sendAttempts++ == 0 ->
-                    AlertHttpResponse(401, """{"error":{"message":"Invalid Credentials"}}""")
-                url == GmailOAuthClient.TOKEN_ENDPOINT ->
-                    AlertHttpResponse(200, """{"access_token":"recovered-tok","expires_in":1800}""")
-                url == GmailOAuthClient.GMAIL_SEND_ENDPOINT ->
-                    AlertHttpResponse(200, """{"id":"msg-456"}""")
+                method == "POST_JSON" && url == execUrl ->
+                    AlertHttpResponse(303, "", mapOf("Location" to echoUrl))
+                method == "GET" && url == echoUrl ->
+                    AlertHttpResponse(200, """{"ok":true}""")
                 else -> AlertHttpResponse(500, "unexpected")
             }
         }
-
-        val config = StopAlertConfig(
-            enabled = true,
-            method = StopAlertMethod.GoogleAccount,
-            googleClientId = "cid",
-            googleAccessToken = "apparently-valid-tok",
-            googleRefreshToken = "refresh-tok",
-            googleTokenExpiryEpochSec = 99999L,
-            googleConnectedEmail = "me@gmail.com"
-        )
-
-        var refreshedTo: String? = null
-        GmailOAuthClient.sendMessage(
-            config = config,
-            subject = "Test",
-            body = "Body",
-            httpClient = fake,
-            nowEpochSec = 1000L,
-            onTokenRefreshed = { tok, _ -> refreshedTo = tok }
-        )
-
-        assertThat(refreshedTo).isEqualTo("recovered-tok")
-        assertThat(fake.calls.size).isEqualTo(3)
+        GoogleAppsScriptAlertSender.send(config, appsScriptEvent(), appInfo = "FGA-L", httpClient = seeOther)
+        assertThat(seeOther.calls.map { it.method }).isEqualTo(listOf("POST_JSON", "GET"))
     }
 
     @Test
-    fun `non-ASCII subject is UTF-8 base64 encoded and CRLF injection is stripped`() {
-        val raw = GmailOAuthClient.buildRawMimeMessage(
-            to = "me@gmail.com\r\nBcc: evil@example.com",
-            subject = "FGO 終了\r\nInjected: yes",
-            body = "Hello"
+    fun `apps script redirect to Google sign-in asks to redeploy with Anyone access`() {
+        val fake = FakeHttpClient { method, _, _, _ ->
+            if (method == "POST_JSON") {
+                AlertHttpResponse(
+                    302,
+                    "",
+                    mapOf("location" to "https://accounts.google.com/ServiceLogin?continue=https://script.google.com/")
+                )
+            } else {
+                AlertHttpResponse(200, "<html>Sign in</html>")
+            }
+        }
+        val config = StopAlertConfig(
+            enabled = true,
+            method = StopAlertMethod.GoogleAppsScript,
+            appsScriptUrl = execUrl
         )
-        assertThat(raw).contains("To: <me@gmail.com Bcc: evil@example.com>\r\n")
-        assertThat(raw).contains("Subject: =?UTF-8?B?")
-        assertThat(raw).doesNotContain("\r\nInjected:")
+
+        val ex = assertThrows<StopAlertException> {
+            GoogleAppsScriptAlertSender.send(config, appsScriptEvent(), appInfo = "FGA-L", httpClient = fake)
+        }
+        assertThat(ex.message!!).contains("Who has access: Anyone")
+        assertThat(fake.calls.size).isEqualTo(1)
+    }
+
+    @Test
+    fun `apps script ok false surfaces the script error message`() {
+        val fake = FakeHttpClient { method, url, _, _ ->
+            when {
+                method == "POST_JSON" && url == execUrl ->
+                    AlertHttpResponse(302, "", mapOf("location" to echoUrl))
+                else -> AlertHttpResponse(200, """{"ok":false,"error":"Invalid token"}""")
+            }
+        }
+        val config = StopAlertConfig(
+            enabled = true,
+            method = StopAlertMethod.GoogleAppsScript,
+            appsScriptUrl = execUrl,
+            appsScriptToken = "wrong"
+        )
+
+        val ex = assertThrows<StopAlertException> {
+            GoogleAppsScriptAlertSender.send(config, appsScriptEvent(), appInfo = "FGA-L", httpClient = fake)
+        }
+        assertThat(ex.message!!).contains("Invalid token")
+    }
+
+    @Test
+    fun `apps script rejects non-https URLs and non-2xx final responses`() {
+        val fake = FakeHttpClient { _, _, _, _ -> AlertHttpResponse(200, """{"ok":true}""") }
+        val httpConfig = StopAlertConfig(
+            enabled = true,
+            method = StopAlertMethod.GoogleAppsScript,
+            appsScriptUrl = "http://script.google.com/macros/s/abc/exec"
+        )
+        val badUrl = assertThrows<StopAlertException> {
+            GoogleAppsScriptAlertSender.send(httpConfig, appsScriptEvent(), appInfo = "FGA-L", httpClient = fake)
+        }
+        assertThat(badUrl.message!!).contains("https://")
+        assertThat(fake.calls.size).isEqualTo(0)
+
+        val failing = FakeHttpClient { method, _, _, _ ->
+            if (method == "POST_JSON") AlertHttpResponse(302, "", mapOf("location" to echoUrl))
+            else AlertHttpResponse(500, "Server error")
+        }
+        val ex = assertThrows<StopAlertException> {
+            GoogleAppsScriptAlertSender.send(
+                httpConfig.copy(appsScriptUrl = execUrl),
+                appsScriptEvent(),
+                appInfo = "FGA-L",
+                httpClient = failing
+            )
+        }
+        assertThat(ex.message!!).contains("500")
+    }
+
+    @Test
+    fun `apps script template matches the documented Code gs and emails the script owner by default`() {
+        val code = GoogleAppsScriptTemplate.CODE_GS
+        assertThat(code).contains("JSON.parse(e.postData.contents)")
+        assertThat(code).contains("const EXPECTED_TOKEN = \"\";")
+        assertThat(code).contains("data.token !== EXPECTED_TOKEN")
+        assertThat(code).contains("Session.getActiveUser().getEmail()")
+        assertThat(code).contains("MailApp.sendEmail({ to: to, subject: subject, body: body })")
+        assertThat(code).contains("ContentService.MimeType.JSON")
+        assertThat(GoogleAppsScriptTemplate.EDITOR_URL).isEqualTo("https://script.google.com/home/start")
     }
 }

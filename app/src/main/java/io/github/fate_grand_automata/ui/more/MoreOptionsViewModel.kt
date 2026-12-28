@@ -1,7 +1,6 @@
 package io.github.fate_grand_automata.ui.more
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +27,6 @@ class MoreOptionsViewModel @Inject constructor(
 
     val testAlertSending: MutableState<Boolean> = mutableStateOf(false)
     val testAlertStatus: MutableState<String> = mutableStateOf("")
-
-    val googleAuthInProgress: MutableState<Boolean> = mutableStateOf(false)
-    val googleAuthStatus: MutableState<String> = mutableStateOf("")
 
     init {
         storageSummary.value = storageProvider.rootDirName
@@ -73,29 +69,5 @@ class MoreOptionsViewModel @Inject constructor(
             )
             testAlertSending.value = false
         }
-    }
-
-    fun connectGoogleAccount(context: Context) {
-        if (googleAuthInProgress.value) return
-        viewModelScope.launch {
-            googleAuthInProgress.value = true
-            googleAuthStatus.value = "Waiting for Google sign-in in browser..."
-            val result = stopAlertNotifier.connectGoogleAccount { authUrl ->
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            }
-            googleAuthStatus.value = result.fold(
-                onSuccess = { email -> "Connected as $email" },
-                onFailure = { e -> "Sign-in failed: ${e.message ?: e::class.simpleName}" }
-            )
-            googleAuthInProgress.value = false
-        }
-    }
-
-    fun disconnectGoogleAccount() {
-        stopAlertNotifier.disconnectGoogleAccount()
-        googleAuthStatus.value = "Disconnected Google account."
     }
 }

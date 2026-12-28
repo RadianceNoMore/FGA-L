@@ -1,8 +1,11 @@
 package io.github.fate_grand_automata.ui.more
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -25,14 +27,16 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.fate_grand_automata.R
 import io.github.fate_grand_automata.prefs.core.PrefsCore
+import io.github.fate_grand_automata.scripts.alerts.GoogleAppsScriptTemplate
 import io.github.fate_grand_automata.scripts.alerts.StopAlertMethod
 import io.github.fate_grand_automata.scripts.enums.ScriptModeEnum
 import io.github.fate_grand_automata.ui.icon
@@ -60,7 +64,7 @@ fun LazyListScope.stopAlertsGroup(
     item {
         val methodEntries = mapOf(
             StopAlertMethod.Webhook to stringResource(R.string.p_stop_alerts_method_webhook),
-            StopAlertMethod.GoogleAccount to stringResource(R.string.p_stop_alerts_method_google)
+            StopAlertMethod.GoogleAppsScript to stringResource(R.string.p_stop_alerts_method_apps_script)
         )
         alerts.method.ListPreference(
             title = stringResource(R.string.p_stop_alerts_method),
@@ -100,35 +104,58 @@ fun LazyListScope.stopAlertsGroup(
                 }
             }
 
-            StopAlertMethod.GoogleAccount -> {
-                val connectedEmail by alerts.googleConnectedEmail.remember()
-                val refreshToken by alerts.googleRefreshToken.remember()
-                val accessToken by alerts.googleAccessToken.remember()
-                val isConnected = refreshToken.isNotBlank() || accessToken.isNotBlank()
-                val authInProgress by vm.googleAuthInProgress
-                val authStatus by vm.googleAuthStatus
+            StopAlertMethod.GoogleAppsScript -> {
+                val clipboard = LocalClipboardManager.current
 
                 Column {
-                    PreferenceGroupHeader(stringResource(R.string.p_stop_alerts_google_section))
+                    PreferenceGroupHeader(stringResource(R.string.p_stop_alerts_apps_script_section))
 
                     Text(
-                        text = stringResource(R.string.p_stop_alerts_google_setup_hint),
+                        text = stringResource(R.string.p_stop_alerts_apps_script_setup_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
 
-                    alerts.googleClientId.EditTextPreference(
-                        title = stringResource(R.string.p_stop_alerts_google_client_id),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val copiedMessage = stringResource(R.string.p_stop_alerts_apps_script_copied)
+                        Button(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(GoogleAppsScriptTemplate.CODE_GS))
+                                Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+                            }
+                        ) {
+                            Text(stringResource(R.string.p_stop_alerts_apps_script_copy))
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GoogleAppsScriptTemplate.EDITOR_URL)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            }
+                        ) {
+                            Text(stringResource(R.string.p_stop_alerts_apps_script_open))
+                        }
+                    }
+
+                    alerts.appsScriptUrl.EditTextPreference(
+                        title = stringResource(R.string.p_stop_alerts_apps_script_url),
                         singleLine = true,
-                        icon = icon(Icons.Default.VpnKey),
+                        icon = icon(Icons.Default.Link),
                         summary = { value ->
                             value.ifBlank { context.getString(R.string.p_stop_alerts_not_set) }
                         }
                     )
 
-                    alerts.googleClientSecret.EditTextPreference(
-                        title = stringResource(R.string.p_stop_alerts_google_client_secret),
+                    alerts.appsScriptToken.EditTextPreference(
+                        title = stringResource(R.string.p_stop_alerts_apps_script_token),
                         singleLine = true,
                         icon = icon(Icons.Default.VpnKey),
                         visualTransformation = PasswordVisualTransformation(),
@@ -138,75 +165,14 @@ fun LazyListScope.stopAlertsGroup(
                         }
                     )
 
-                    alerts.googleRecipientEmail.EditTextPreference(
-                        title = stringResource(R.string.p_stop_alerts_google_recipient),
+                    alerts.appsScriptRecipientEmail.EditTextPreference(
+                        title = stringResource(R.string.p_stop_alerts_apps_script_recipient),
                         singleLine = true,
                         icon = icon(Icons.Default.Email),
                         summary = { value ->
-                            value.ifBlank {
-                                if (connectedEmail.isNotBlank()) {
-                                    context.getString(R.string.p_stop_alerts_google_recipient_default, connectedEmail)
-                                } else {
-                                    context.getString(R.string.p_stop_alerts_google_recipient_fallback)
-                                }
-                            }
+                            value.ifBlank { context.getString(R.string.p_stop_alerts_apps_script_recipient_default) }
                         }
                     )
-
-                    Preference(
-                        title = stringResource(R.string.p_stop_alerts_google_account_status),
-                        summary = if (isConnected) {
-                            connectedEmail.ifBlank { stringResource(R.string.p_stop_alerts_google_connected) }
-                        } else {
-                            stringResource(R.string.p_stop_alerts_google_not_connected)
-                        },
-                        icon = icon(Icons.Default.AccountCircle)
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Button(
-                            onClick = { vm.connectGoogleAccount(context) },
-                            enabled = !authInProgress
-                        ) {
-                            if (authInProgress) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(
-                                stringResource(
-                                    if (isConnected) R.string.p_stop_alerts_google_reconnect
-                                    else R.string.p_stop_alerts_google_connect
-                                )
-                            )
-                        }
-
-                        if (isConnected) {
-                            OutlinedButton(
-                                onClick = { vm.disconnectGoogleAccount() },
-                                enabled = !authInProgress
-                            ) {
-                                Text(stringResource(R.string.p_stop_alerts_google_disconnect))
-                            }
-                        }
-                    }
-
-                    if (authStatus.isNotBlank()) {
-                        Text(
-                            text = authStatus,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
-                    }
                 }
             }
         }
