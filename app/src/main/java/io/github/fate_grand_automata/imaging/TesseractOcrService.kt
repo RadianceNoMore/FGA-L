@@ -5,6 +5,7 @@ import android.content.res.AssetManager
 import com.googlecode.tesseract.android.TessBaseAPI
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.lib_automata.OcrService
+import io.github.lib_automata.OcrMode
 import io.github.lib_automata.Pattern
 import io.github.lib_automata.dagger.ScriptScope
 import java.io.File
@@ -37,16 +38,38 @@ class TesseractOcrService @Inject constructor(
             tessApi = api
         }
 
-    override fun detectText(pattern: Pattern): String {
+    override fun detectText(pattern: Pattern, mode: OcrMode): String {
         synchronized(lock) {
             val api = api()
-
-            (pattern as DroidCvPattern).asBitmap().use { bmp ->
-                api.setImage(bmp)
-                api.getHOCRText(0)
-                val text = api.utF8Text
+            val previousPageMode = api.pageSegMode
+            val previousWhitelist = if (mode == OcrMode.SingleLineDigits) {
+                api.getVariable("tessedit_char_whitelist") ?: ""
+            } else ""
+            try {
+                if (mode == OcrMode.SingleLineDigits) {
+                    api.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_LINE
+                    api.setVariable("tessedit_char_whitelist", "0123456789")
+                }
+                return (pattern as DroidCvPattern).asBitmap().use { bmp ->
+                    api.setImage(bmp)
+                    api.getHOCRText(0)
+                    val text = api.utF8Text
+                    if (mode == OcrMode.SingleLineDigits && text.isBlank()) {
+                        // A lone outlined 4 is discarded by line segmentation on the JP inbox.
+                        // Retry the same digit-only crop as one word; retain the digit whitelist.
+                        api.clear()
+                        api.pageSegMode = TessBaseAPI.PageSegMode.PSM_SINGLE_WORD
+                        api.setImage(bmp)
+                        api.getHOCRText(0)
+                        api.utF8Text
+                    } else text
+                }
+            } finally {
                 api.clear()
-                return text
+                if (mode == OcrMode.SingleLineDigits) {
+                    api.pageSegMode = previousPageMode
+                    api.setVariable("tessedit_char_whitelist", previousWhitelist)
+                }
             }
         }
     }

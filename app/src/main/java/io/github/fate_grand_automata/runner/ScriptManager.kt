@@ -177,6 +177,7 @@ class ScriptManager @Inject constructor(
                 val msg = when (e.reason) {
                     AutoLottery.ExitReason.PresentBoxFull -> context.getString(R.string.present_box_full)
                     AutoLottery.ExitReason.RanOutOfCurrency -> context.getString(R.string.lottery_currency_depleted)
+                    AutoLottery.ExitReason.NavigationFailed -> context.getString(R.string.lottery_navigation_failed)
                 }
 
                 messages.notify(msg)
@@ -192,6 +193,12 @@ class ScriptManager @Inject constructor(
                     )
 
                     AutoGiftBox.ExitReason.NoEmbersFound -> context.getString(R.string.no_embers_found)
+                    AutoGiftBox.ExitReason.CannotVerifyReceipt -> context.getString(R.string.gift_box_receipt_unverified)
+                    AutoGiftBox.ExitReason.FilterFailed -> context.getString(R.string.gift_box_filter_failed)
+                    AutoGiftBox.ExitReason.SelectionNotEmpty -> context.getString(R.string.gift_box_selection_not_empty)
+                    AutoGiftBox.ExitReason.SelectionFailed -> context.getString(R.string.gift_box_selection_failed)
+                    AutoGiftBox.ExitReason.UnclearEmber -> context.getString(R.string.gift_box_unclear_ember)
+                    AutoGiftBox.ExitReason.ScanLimitReached -> context.getString(R.string.gift_box_scan_incomplete)
                 }
 
                 messages.notify(msg)

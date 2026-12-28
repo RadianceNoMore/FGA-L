@@ -116,6 +116,7 @@ class PreferencesImpl @Inject constructor(
     override var limitFP by prefs.limitFP
 
     override var receiveEmbersWhenGiftBoxFull by prefs.receiveEmbersWhenGiftBoxFull
+    override var lotteryClickCount by prefs.lotteryClickCount
 
     private val autoSkillMap = mutableMapOf<String, IBattleConfig>()
 

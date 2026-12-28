@@ -243,6 +243,15 @@ Copy or rename it if you want to keep it."</string>
     <string name="p_support_mode_friend">"Friend"</string>
     <string name="p_script_mode_battle">"Battle"</string>
     <string name="p_script_mode_lottery">"Lottery"</string>
+    <string name="p_lottery_click_count">"Lottery clicks"</string>
+    <string name="lottery_navigation_failed">Could not verify navigation between the lottery and present box. Stopped.</string>
+    <string name="gift_box_receipt_unverified">Could not verify that the selected embers were received. Check inventory space and the present box.</string>
+    <string name="gift_box_filter_failed">Could not verify the EXP filter (3★ and 4★). Stopped before receiving gifts.</string>
+    <string name="gift_box_selection_not_empty">Clear the existing gift selection before starting. No gifts were received.</string>
+    <string name="gift_box_selection_failed">Could not verify all ember selections. Stopped before receiving gifts; please review the selected items.</string>
+    <string name="gift_box_unclear_ember">Could not read an ember after retrying. Stopped before receiving the selection; please review the present box.</string>
+    <string name="gift_box_scan_incomplete">Could not verify a complete present-box scan. Stopped before receiving the selection.</string>
+    <string name="lottery_receive_flow">Filter to 3★/4★ EXP, receive eligible embers, then return to the lottery. Gold stacks above your set size are preserved. Stops if nothing can be received.</string>
     <string name="p_script_mode_fp">"Friend Gacha"</string>
     <string name="p_script_mode_support_image_maker">"Support Image Maker"</string>
     <string name="p_script_mode_gift_box">"Gift Box"</string>

@@ -60,7 +60,7 @@ interface AutomataApi {
 
     fun Region.isBlack(): Boolean
 
-    fun Region.detectText(outlinedText: Boolean = false): String
+    fun Region.detectText(outlinedText: Boolean = false, textScale: Int = 1, mode: OcrMode = OcrMode.Default): String
 
     fun Map<Pattern, Region>.exists(
         timeout: Duration = Duration.ZERO,
